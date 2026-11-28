@@ -4,6 +4,8 @@
 
 Gemini Compass is a browser extension for navigating long Gemini chats and inserting reusable prompt templates. It runs at [gemini.google.com](https://gemini.google.com/app) and does not send messages on your behalf.
 
+![Gemini Compass demo screenshot: a sample conversation beside the extension’s conversation outline and branch buttons](docs/readme-cover.png)
+
 ## Install
 
 1. Download this repository as a ZIP and extract it.

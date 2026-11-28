@@ -2,6 +2,8 @@
 **简体中文** · [English](README.en.md)
 为 Gemini 网页提供当前对话目录和本地提示词库。当前对话只列出用户提问，不另做跨会话列表。悬浮按钮只显示用户提供的小猪 Logo，面板采用蓝色主题。
 
+![Gemini Compass 演示截图：左侧为示例对话，右侧为插件的会话目录与回答分支按钮](docs/readme-cover.png)
+
 ## 保留旧版提示词并导出
 1. 不要卸载旧扩展，也不要另加载一个不同路径的副本。到 `chrome://extensions`（Edge：`edge://extensions`）找到已加载的 Gemini Compass。把本包内 `gemini-compass` 的内容覆盖到原先加载的目录，确保 `manifest.json` 仍在同一个完整路径。
 2. 在原扩展卡片点「重新加载」，确认版本为 0.2.10，再刷新 Gemini。新版沿用 0.1.0 的存储键；原先的纯文本提示词仍然按原文使用，除非你在「编辑」中主动启用变量。
