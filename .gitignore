@@ -1,0 +1,10 @@
+node_modules/
+playwright-report/
+test-results/
+.DS_Store
+Thumbs.db
+.env
+.env.*
+*.zip
+gemini-compass-prompts-*.json
+prompts.json

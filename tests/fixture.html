@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>Gemini Compass test fixture</title>
+<style>
+body{font:16px system-ui;margin:0;padding:12px} main{width: min(700px,90vw)}
+#history{height:450px;overflow:auto;border:1px solid #ddd;margin:10px 0}
+user-query,model-response{display:block;margin:15px;padding:15px}
+.conversation-container{min-height:360px;content-visibility:auto;contain-intrinsic-size:auto 360px}
+.ql-editor{min-height:45px;border:1px solid #888;padding:8px;white-space:pre-wrap}
+</style>
+<nav aria-label="会话">
+  <a data-test-id="conversation" href="/app/demo"><span class="title-text">示例对话</span></a>
+  <button data-test-id="conversation" id="second"><span class="title-text">第二个会话</span></button>
+  <a href="https://example.test/app/fake">无关链接</a>
+</nav>
+<main>
+<section id="history" aria-label="对话">
+  <div class="conversation-container" data-turn-id="fixture-0"><user-query><div class="query-text"><p class="query-text-line">请解释 OCT 与青光眼。</p></div></user-query><model-response>第一段回答。</model-response></div>
+  <div class="conversation-container" data-turn-id="fixture-1"><user-query><div class="query-text"><p class="query-text-line">整理下面的 Python 代码：</p><p class="query-text-line">    print('&lt;safe&gt;')</p></div></user-query><model-response>第二段回答。</model-response></div>
+  <div class="conversation-container" data-turn-id="fixture-2"><user-query><div class="query-text"><p class="query-text-line">offscreen 第三个问题</p></div></user-query><model-response>第三段回答。</model-response></div>
+  <div hidden><user-query><div class="query-text">隐藏分支</div></user-query></div>
+</section>
+<rich-textarea><div id="editor"></div></rich-textarea>
+<button id="send">Send</button>
+</main>
+<script>
+window.forked=[];window.openedMenus=[];
+if(window.fixtureBranchTab){
+  const stale=document.createElement('div');stale.id='unrelated-old-menu';stale.setAttribute('role','menu');
+  const bad=document.createElement('button');bad.textContent='Branch in a new chat';
+  bad.onclick=()=>forked.push('wrong stale menu');stale.append(bad);document.body.append(stale);
+}
+for(const [i,reply] of [...document.querySelectorAll('#history model-response')].entries()){
+  if(!window.fixtureBranchTab)reply.setAttribute('data-response-id','source-response-'+i);
+  const more=document.createElement('button');
+  const host=document.createElement('gem-icon-button');host.dataset.testId='more-menu-button';host.setAttribute('role','button');
+  const box=document.createElement('div');box.className='more-menu-button-container';box.append(host);host.append(more);
+  more.setAttribute('aria-label','Show more options');more.textContent='⋮';
+  let hovered=false;
+  more.addEventListener('mouseover',()=>{hovered=true;});
+  more.onclick=()=>setTimeout(()=>{
+    if(i===1 && window.fixtureBranchTab && !hovered)return;
+    openedMenus.push(i);
+    const overlay=document.createElement('div');overlay.className='cdk-overlay-pane';
+    const menu=document.createElement('gem-menu');menu.id='native-menu-'+i;menu.setAttribute('role','menu');
+    const choice=document.createElement('gem-menu-item');choice.setAttribute('role','menuitem');
+    if(i===1 && window.fixtureBranchTab){choice.setAttribute('value','branch');choice.dataset.testId='branch-button';choice.textContent='Branch in new chat';}
+    else choice.textContent=i===0?'Branch in a new chat':i===1?'在新对话中创建分支':'Copy';
+    choice.onclick=()=>{
+      forked.push(i===2?'wrong':i);
+      overlay.remove();more.removeAttribute('aria-expanded');
+      history.pushState({},'', '/app/fork-'+i);
+    };
+    menu.append(choice);overlay.append(menu);document.body.append(overlay);
+    more.setAttribute('aria-controls',i===1 && window.fixtureBranchTab?'unrelated-old-menu':menu.id);more.setAttribute('aria-expanded','true');
+  },i===1 && window.fixtureBranchTab ? 1650 : 40);
+  if(i===1 && window.fixtureBranchTab)setTimeout(()=>reply.append(box),350);else reply.append(box);
+}
+</script>
+</html>
