@@ -37,4 +37,9 @@ node tests/e2e.cjs
 
 The automated browser test uses a local Gemini-like fixture and Quill, not a signed-in Google account. Native branching was checked manually on the live site, and the repaired automatic branch flow was subsequently confirmed by a user. Gemini interface changes can still affect selectors.
 
-Interaction reference: [Prompster](https://github.com/LucasAschenbach/prompster). This extension is independently implemented and is not affiliated with Google or Prompster.
+## Acknowledgments
+
+- [Prompster](https://github.com/LucasAschenbach/prompster) inspired the prompt picker and template variables. Gemini Compass also supports its JSON export format.
+- [GPT Master](https://gptmaster.app/) and its Minimap for long ChatGPT conversations inspired the in-conversation navigation.
+
+Gemini Compass is independently implemented and is not affiliated with either project or Google.

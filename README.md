@@ -25,7 +25,12 @@
 
 本包已通过单元测试以及 Chromium + 真实 Quill 的模拟 Gemini 页面测试，覆盖跳转、动态消息、键盘调用、模板预览、草稿追加、刷新、JSON 下载和合并导入。该模拟用替代存储验证业务逻辑；未在登录后的 Gemini 页面上实测新功能，也未访问用户的实际提示词库。
 
-交互参考：[Prompster](https://github.com/LucasAschenbach/prompster)（方括号变量、关键词选择与 JSON 格式）；本扩展代码独立实现。
+## 致谢
+
+- [Prompster](https://github.com/LucasAschenbach/prompster)：提示词关键词搜索、模板变量和 JSON 导入格式的参考。
+- [GPT Master](https://gptmaster.app/)：它的长对话 Minimap 启发了 Gemini Compass 的会话内跳转。
+
+Gemini Compass 独立实现，与上述项目及 Google 无隶属关系。
 
 ### 0.2.1 触发修复
 监听实际写入输入框的符号和输入法提交，不再只依赖按键事件；识别当前聚焦的输入框。带草稿时在末尾另起一行即可触发，无需清空之前的文字。位置不符合时符号按原样输入。
