@@ -2,7 +2,8 @@
   'use strict';
   const A = globalThis.GeminiCompassAdapter;
   const T = globalThis.GeminiCompassTemplates;
-  if (!A || !T || document.querySelector('gemini-compass-extension') || !/^\/(?:u\/\d+\/)?app(?:\/|$)/.test(location.pathname)) return;
+  if (!A || !T || document.querySelector('gemini-compass-extension') || !(A.isPage ? A.isPage(location.pathname) : /^\/(?:u\/\d+\/)?app(?:\/|$)/.test(location.pathname))) return;
+  const site=A.site||'Gemini', conversationPath=A.conversationPath||/^\/(?:u\/\d+\/)?app\/[^/]+/u;
   const records = T.recordPrefix, triggerKey = 'gemini-compass.trigger', positionKey = 'gemini-compass.logo-position';
   const host = document.createElement('gemini-compass-extension');
   host.style.cssText = 'all:initial;position:fixed;right:0;top:0;width:0;height:0;z-index:2147483000;color-scheme:light dark;font:14px/1.5 system-ui,sans-serif';
@@ -84,10 +85,10 @@ input[type=checkbox]{width:auto;accent-color:var(--accent)}#settings label,#fill
         make('div',{id:'vars-config'}),
         make('div',{class:'actions'},btn('save','保存',{class:'primary',type:'submit'}),btn('cancel','取消'))),
       make('form',{id:'fill',hidden:''},make('strong',{id:'fill-title'}),
-        make('small',{},'Tab / Shift+Tab 在字段间切换；最后一项后 Tab 到「填入 Gemini」。'),
+        make('small',{},`Tab / Shift+Tab 在字段间切换；最后一项后 Tab 到「填入 ${site}」。`),
         make('div',{id:'fill-fields'}),
         make('pre',{id:'sample','aria-label':'预览'}),
-        make('div',{class:'actions'},btn('commit','填入 Gemini',{type:'submit',class:'primary'}),btn('fill-copy','复制结果'),btn('fill-cancel','取消'))),
+        make('div',{class:'actions'},btn('commit',`填入 ${site}`,{type:'submit',class:'primary'}),btn('fill-copy','复制结果'),btn('fill-cancel','取消'))),
       make('div',{id:'confirm',hidden:''},make('p',{id:'question'}),
         make('div',{class:'actions'},btn('delete','确认删除'),btn('keep','取消'))),
       make('ul',{id:'list','aria-label':'结果'}),
@@ -104,11 +105,11 @@ input[type=checkbox]{width:auto;accent-color:var(--accent)}#settings label,#fill
   const panel = $('panel'), search = $('search'), list = $('list'), status = $('status'), form = $('form'), confirm = $('confirm');
   const queries = {turns:'', prompts:''};
   const labels = {turns:'搜索当前对话的提问', prompts:'搜索关键词、标题或正文'};
-  let branching=false;
+  let branching=false, jumpRequest=0;
   let view = 'turns', editId = null, deleteId = null, currentJump = null, lastPath = location.pathname;
   let items = [], dataError = false, storageEpoch = 0, saving = false, timer = null, highlightTimer;
   const fill = $('fill'), settings = $('settings');
-  let signature = '', lastNodes = [], fieldDraft = new Map(), configControls = new Map();
+  let signature = '', lastNodes = [], lastReplies = [], fieldDraft = new Map(), configControls = new Map();
   const quick=$('quick'), quickInput=$('quick-input'), quickList=$('quick-options'), quickQuery=$('quick-query');
   let activeTemplate = null, trigger = '/', pick=null, pickIndex=0, displayed=[], heldEnter=false;
   let quickAnimation=0;
@@ -125,7 +126,7 @@ input[type=checkbox]{width:auto;accent-color:var(--accent)}#settings label,#fill
   function empty(text) {list.append(node('li', text, 'empty'));}
   function changeView(next) {
     if (next !== view && !form.hidden && !window.confirm('有未保存的提示词，切换后将放弃本次编辑。继续？')) return false;
-    if (next !== view) {cancel();clearFill();settings.hidden=true;}
+    if (next !== view) {jumpRequest++;cancel();clearFill();settings.hidden=true;}
     view = next;
     search.value = queries[next];
     search.placeholder = labels[next]; search.setAttribute('aria-label', labels[next]);
@@ -145,6 +146,7 @@ input[type=checkbox]{width:auto;accent-color:var(--accent)}#settings label,#fill
     return ok;
   }
   function close(focus = true) {
+    jumpRequest++;
     clearFill(); settings.hidden=true;
     panel.hidden = true; $('toggle').hidden = false;placeLogo(); $('toggle').setAttribute('aria-expanded','false'); if(focus) $('toggle').focus();
   }
@@ -245,7 +247,7 @@ input[type=checkbox]{width:auto;accent-color:var(--accent)}#settings label,#fill
     if (!A.insert((draft.trim() ? (expected?.fromCommand && /\n[ \t]*$/.test(draft) ? '\n' : '\n\n') : '') + text, el)) {
       tell('填入失败，可以复制后手动粘贴。'); return false;
     }
-    tell(draft.trim() ? '已追加到原草稿末尾，未发送。' : '已填入 Gemini 输入框，未发送。');
+    tell(draft.trim() ? '已追加到原草稿末尾，未发送。' : `已填入 ${site} 输入框，未发送。`);
     if (expected?.fromCommand) endPick(false);
     else if (innerWidth < 900) close(false);
     return true;
@@ -320,17 +322,18 @@ input[type=checkbox]{width:auto;accent-color:var(--accent)}#settings label,#fill
   function render(force = false) {
     if (panel.hidden) return;
     if (location.pathname !== lastPath) {lastPath = location.pathname; currentJump = null;}
+    const renderedPath=lastPath;
     let rows;
-    if (view === 'turns') rows = A.listTurns().map((x,i) => ({...x,i,reply:A.replyFor(x.el)})).filter(x => A.matches(search.value, x.text, x.title));
+    if (view === 'turns') rows = (A.directoryTurns||A.listTurns)().map((x,i) => ({...x,i,reply:x.reply===undefined?A.replyFor(x.el):x.reply})).filter(x => A.matches(search.value, x.text, x.title));
     else rows = items.filter(x => A.matches(search.value, x.keyword, x.title, x.text));
-    const sig = JSON.stringify([view, search.value, dataError, lastPath, trigger, rows.map(x => [x.id, x.title, x.updated, x.i, x.text, x.keyword, x.template, x.el === currentJump, !!x.reply])]);
-    if (!force && signature === sig && rows.every((x,i) => x.el === lastNodes[i])) return;
-    signature = sig; lastNodes = rows.map(x => x.el);
+    const sig = JSON.stringify([view, search.value, dataError, lastPath, trigger, rows.map(x => [x.id, x.title, x.updated, x.i, x.text, x.keyword, x.template, x.dirKey, (x.dirKey||x.el) === currentJump, !!x.reply, x.savedReplyIds])]);
+    if (!force && signature === sig && rows.every((x,i) => x.el === lastNodes[i] && x.reply === lastReplies[i])) return;
+    signature = sig; lastNodes = rows.map(x => x.el); lastReplies = rows.map(x => x.reply);
     const scroll = list.scrollTop;
     list.replaceChildren();
     if (!rows.length) {
       empty(view === 'prompts' && dataError ? '读不到本地提示词。刷新后重试。' : search.value.trim() ? '没有匹配结果。' :
-        {turns:'当前页面尚未加载提问。滚动让 Gemini 加载更早的内容后，目录会更新。',prompts:'提示词库为空。点「新建提示词」开始。'}[view]);
+        {turns:A.transcriptMutation?'当前会话暂无可见提问。有提问显示后，目录会自动更新。':`当前页面尚未加载提问。滚动让 ${site} 加载更早的内容后，目录会更新。`,prompts:'提示词库为空。点「新建提示词」开始。'}[view]);
       return;
     }
     const batch = document.createDocumentFragment();
@@ -349,39 +352,62 @@ input[type=checkbox]{width:auto;accent-color:var(--accent)}#settings label,#fill
         if(trigger) li.append(node('span',trigger+(row.keyword||row.title),'command'));
         li.append(node('p',row.text,'preview'),bar);
       } else {
-        const click = () => {
-          if (!row.el.isConnected) {render(true); tell('页面已更新，请重新点击该条目。'); return;}
-          currentJump = row.el;
-          row.el.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center',inline:'nearest'});
+        const click = async () => {
+          if (A.transcriptMutation && location.pathname!==renderedPath) {render(true);return;}
+          const request=++jumpRequest;
+          const isActive=()=>request===jumpRequest && !panel.hidden && view==='turns' && location.pathname===renderedPath;
+          let el=row.el;
+          if(row.dirKey){
+            const current=A.directoryTurns().find(each=>each.dirKey===row.dirKey);
+            el=current?.el;
+            if(!el){
+              tell('正在滚动并加载这条提问…');
+              el=await A.locateDirectoryTurn(row.dirKey,renderedPath,isActive);
+              if(!isActive()) return;
+            }
+          }
+          if (!el?.isConnected) {render(true); tell(row.dirKey?'暂未加载到这条提问。条目仍保留，可在附近滚动后重试。':'页面已更新，请重新点击该条目。'); return;}
+          currentJump = row.dirKey||el;
+          el.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center',inline:'nearest'});
           clearTimeout(highlightTimer);
           const old = document.querySelector('[data-gemini-compass-highlight]');
           old?.removeAttribute('data-gemini-compass-highlight');
-          row.el.setAttribute('data-gemini-compass-highlight','');
-          highlightTimer = setTimeout(() => row.el.removeAttribute('data-gemini-compass-highlight'), 1800);
-          for (const each of list.querySelectorAll('.jump.active')) {each.classList.remove('active');each.removeAttribute('aria-current');}
-          jump.classList.add('active'); jump.setAttribute('aria-current','location');
-          tell('已跳转至第 ' + (row.i+1) + ' 条提问。');
+          el.setAttribute('data-gemini-compass-highlight','');
+          highlightTimer = setTimeout(() => el.removeAttribute('data-gemini-compass-highlight'), 1800);
+          render(true);
+          tell('已跳转至所选提问。');
         };
         const jump = button('',click,'jump');
         jump.title = row.title;
-        if (row.el === currentJump) {jump.classList.add('active');jump.setAttribute('aria-current','location');}
+        if ((row.dirKey||row.el) === currentJump) {jump.classList.add('active');jump.setAttribute('aria-current','location');}
         jump.append(node('span',String(row.i+1).padStart(2,'0')),node('span',row.title));
         li.append(jump);
-        if(row.reply){
+        if(row.reply || row.savedReplyIds?.length){
           const fork=button('分支',async()=>{
             if(branching)return;
-            if (A.replyFor(row.el)!==row.reply){render(true);tell('这条回答已更新，请重新选择。');return;}
-            const ids=A.branchIdentities(row.el);
+            if (A.transcriptMutation && location.pathname!==renderedPath){render(true);tell('会话已切换，请重新选择。');return;}
+            let ids;
+            if(row.dirKey && A.directoryTurns){
+              // Recheck the active directory by stable question ID. Don't
+              // scroll the source tab; the tab-scoped job resolves the exact
+              // assistant ID before opening its native menu.
+              const latest=A.directoryTurns().find(each=>each.dirKey===row.dirKey);
+              if(latest?.reply) ids=A.branchIdentities(latest.el);
+              else ids=latest?.savedReplyIds;
+            }else if(row.el?.isConnected && A.replyFor(row.el)===row.reply){
+              ids=A.branchIdentities(row.el);
+            }else{render(true);tell('这条回答已更新，请重新选择。');return;}
+            ids=ids||[];
             if(!ids.length){tell('没有找到可在新标签页安全定位的回答标识。请复制当前对话地址到新标签页，再从对应回答的「⋮」手动分支。');return;}
-            branching=true;fork.disabled=true;tell('正在打开新的 Gemini 标签页…');
+            branching=true;fork.disabled=true;tell(`正在打开新的 ${site} 标签页…`);
             try{
               const result=await chrome.runtime.sendMessage({type:'compass-branch-open',ids});
               tell(result?.ok?'已在新标签页打开，正在定位对应回答。当前页面保持不动。':'无法打开新标签页，未修改当前对话。');
             }catch{tell('无法打开新标签页，请重新加载扩展后再试。');}
             finally{branching=false;fork.disabled=false;}
           },'branch');
-          fork.title='从这条 Gemini 回答之后在新标签页创建分支';
-          fork.setAttribute('aria-label','从第 '+(row.i+1)+' 条 Gemini 回答新建分支');
+          fork.title=`从这条 ${site} 回答之后在新标签页创建分支`;
+          fork.setAttribute('aria-label','从第 '+(row.i+1)+` 条 ${site} 回答新建分支`);
           li.append(fork);
         }
       }
@@ -471,7 +497,7 @@ input[type=checkbox]{width:auto;accent-color:var(--accent)}#settings label,#fill
   $('draft').onclick = () => {
     if(form.hidden || editId!==null)return;
     const draft=currentDraft();
-    if(!draft.trim()){syncDraftAction();tell('Gemini 输入框里没有可保存的文字。');return;}
+    if(!draft.trim()){syncDraftAction();tell(`${site} 输入框里没有可保存的文字。`);return;}
     const body=$('body');
     if(body.value && body.value!==draft && !window.confirm('用聊天框草稿替换正在编辑的提示词正文？'))return;
     body.value=draft;drawConfig();body.focus();
@@ -617,14 +643,36 @@ input[type=checkbox]{width:auto;accent-color:var(--accent)}#settings label,#fill
     if(pick && (!pick.el.isConnected || location.pathname!==pick.path)) endPick(false);
     if (panel.hidden || view === 'prompts') return;
     if (lastPath !== location.pathname) {schedule(); return;}
-    const selector = A.turn+',model-response,[data-test-id="model-response"]';
+    if (A.transcriptMutation) {
+      if (changes.some(A.transcriptMutation)) schedule();
+      return;
+    }
+    const selector = A.turn+','+(A.response||'model-response,[data-test-id="model-response"]');
     if (changes.some(m => {
       const target = m.target.nodeType === 1 ? m.target : m.target.parentElement;
       return target?.closest(selector) || [...m.addedNodes,...m.removedNodes].some(n => n.nodeType === 1 && (n.matches(selector) || n.querySelector(selector)));
     })) schedule();
   });
-  observer.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['hidden','inert','aria-hidden']});
+  observer.observe(A.transcriptMutation?document.documentElement:document.body,{
+    childList:true,subtree:true,characterData:true,attributes:true,attributeOldValue:!!A.transcriptMutation,
+    attributeFilter:['hidden','inert','aria-hidden',...(A.transcriptAttributes||[])]
+  });
   window.addEventListener('popstate',schedule);
+  if (A.transcriptMutation) {
+    const onRoute=()=>{
+      if (pick && location.pathname!==pick.path) endPick(false);
+      if (location.pathname!==lastPath) schedule();
+    };
+    // pushState/replaceState do not fire popstate. Navigation API observes
+    // framework navigation without patching site code across isolated worlds.
+    window.navigation?.addEventListener('currententrychange',onRoute);
+    window.addEventListener('pageshow',onRoute);
+    // A virtualized transcript may update visibility in response to scroll.
+    // Capturing also covers the inner scroll container used in saved chats.
+    window.addEventListener('scroll',e=>{if(e.target!==host) schedule();}, {capture:true,passive:true});
+    // Cheap URL-only fallback for browsers without that navigation event.
+    if (!window.navigation) setInterval(onRoute,500);
+  }
   chrome.storage.onChanged.addListener((changes,area) => {if (area === 'local' && Object.keys(changes).some(k => k.startsWith(records) || k===triggerKey)) refreshPrompts();});
   async function runNewTabBranch(){
     if(!chrome.runtime?.sendMessage)return;
@@ -637,23 +685,23 @@ input[type=checkbox]{width:auto;accent-color:var(--accent)}#settings label,#fill
     shadow.append(notice);
     const messages={
       B02:'B02：没在新标签页定位到唯一的原回答。',
-      B031:'B031：已定位回答，但没找到唯一可操作的回答「⋮」按钮。若 Gemini 正在比较两条回答，请先关闭比较卡再试。',
-      B032:'B032：找到了回答「⋮」按钮，但点击后 Gemini 没有展开菜单。',
+      B031:`B031：已定位回答，但没找到唯一可操作的回答「⋮」按钮。若 ${site} 正在比较两条回答，请先关闭比较卡再试。`,
+      B032:`B032：找到了回答「⋮」按钮，但点击后 ${site} 没有展开菜单。`,
       B04:'B04：找到了回答菜单，但里面没有识别到可用的原生「分支」选项。',
       B05:'B05：操作中会话或回答变了，已停止。',
-      B06:'B06：已点击原生分支，但没有观察到新会话地址；请检查 Gemini 是否弹出了确认或错误。'
+      B06:`B06：已点击原生分支，但没有观察到新会话地址；请检查 ${site} 是否弹出了确认或错误。`
     };
     const report=code=>{notice.textContent=messages[code]||'B00：调用异常，原标签页未改动。';};
     try{
       const {query,code}=await A.findBranchTarget(job.ids,path);
       if(!query){report(code);return;}
-      notice.textContent='已定位同一条回答，正在打开 Gemini 原生菜单…';
+      notice.textContent=`已定位同一条回答，正在打开 ${site} 原生菜单…`;
       const result=await A.branchFromReply(query,job.ids,{onStep:()=>{notice.textContent='正在查找该回答菜单中的原生分支选项…';}});
       if(result!=='invoked'){report(result);return;}
-      notice.textContent='已点击原生分支，等待 Gemini 进入新会话…';
+      notice.textContent=`已点击原生分支，等待 ${site} 进入新会话…`;
       const start=Date.now();
       while(location.pathname===path && Date.now()-start<12000)await new Promise(r=>setTimeout(r,150));
-      if(location.pathname!==path && /^\/(?:u\/\d+\/)?app\/[^/]+/.test(location.pathname)){
+      if(location.pathname!==path && conversationPath.test(location.pathname)){
         notice.textContent='已进入分支会话。';setTimeout(()=>notice.remove(),2500);
       }else report('B06');
     }catch{report('B00');}

@@ -35,12 +35,12 @@ test('prompt normalizes line endings, retains code indentation, validates size',
   assert.equal(A.prompt('x'.repeat(101),'ok'),null);
   assert.equal(A.prompt('ok','x'.repeat(50001)),null);
 });
-test('MV3 declares only storage capability and Gemini scope', () => {
+test('MV3 declares only storage capability and the two chat domains', () => {
   const folder = path.join(__dirname,'..');
   const m = JSON.parse(fs.readFileSync(path.join(folder,'manifest.json')));
   assert.equal(m.manifest_version,3);
   assert.deepEqual(m.permissions,['storage']);
-  assert.deepEqual(m.content_scripts.flatMap(x=>x.matches),['https://gemini.google.com/*']);
+  assert.deepEqual(m.content_scripts.flatMap(x=>x.matches),['https://gemini.google.com/*','https://chatgpt.com/*']);
   for (const f of [...Object.values(m.icons),...m.content_scripts[0].js,...m.content_scripts[0].css]) assert.ok(fs.statSync(path.join(folder,f)).isFile());
   assert.equal(m.background.service_worker,'background.js');
   assert.ok(fs.statSync(path.join(folder,m.background.service_worker)).isFile());
@@ -62,4 +62,16 @@ test('branch jobs are scoped to new Gemini tabs and claimed only once',async()=>
   assert.ok(!(await branchMessage(claim,{...from,tab:{id:2},url:'https://gemini.google.com/u/2/app/wrong'},api)).job);
   const claims=await Promise.all([1,2].map(()=>branchMessage(claim,{...from,tab:{id:2}},api)));
   assert.equal(claims.filter(x=>x.job?.ids[0].value==='123').length,1);
+});
+
+test('ChatGPT branches accept only saved top-level conversation URLs',()=>{
+  const {sourceUrl}=require('../background');
+  const frame={tab:{id:1},frameId:0};
+  for (const path of ['/c/abc-123','/g/g-p-project/c/abc-123']) {
+    assert.equal(sourceUrl({...frame,url:'https://chatgpt.com'+path+'?unsafe=1#note'}),'https://chatgpt.com'+path);
+  }
+  for (const url of ['https://chatgpt.com/','https://chatgpt.com/share/abc','https://chatgpt.com/c/abc/edit',
+    'https://chatgpt.com.example.test/c/abc','https://chat.openai.com/c/abc']) {
+    assert.equal(sourceUrl({...frame,url}),null);
+  }
 });

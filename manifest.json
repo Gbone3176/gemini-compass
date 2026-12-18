@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Gemini Compass | 对话目录与提示词",
-  "version": "0.2.10",
-  "description": "在 Gemini 网页跳转长对话、保存与插入本地提示词。不会自动发送。",
+  "version": "0.3.2",
+  "description": "在 Gemini 和 ChatGPT 网页跳转长对话、保存与插入本地提示词。不会自动发送。",
   "permissions": [
     "storage"
   ],
@@ -15,10 +15,12 @@
   "content_scripts": [
     {
       "matches": [
-        "https://gemini.google.com/*"
+        "https://gemini.google.com/*",
+        "https://chatgpt.com/*"
       ],
       "js": [
         "adapter.js",
+        "chatgpt.js",
         "templates.js",
         "brand.js",
         "content.js"

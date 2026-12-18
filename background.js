@@ -4,10 +4,12 @@ function sourceUrl(sender){
   if(sender?.frameId!==0 || !Number.isInteger(sender?.tab?.id))return null;
   try {
     const url=new URL(sender.url);
-    if(url.origin!=='https://gemini.google.com' || !/^\/(?:u\/\d+\/)?app\/[A-Za-z0-9_-]+\/?$/.test(url.pathname))return null;
+    const gemini=url.origin==='https://gemini.google.com' && /^\/(?:u\/\d+\/)?app\/[A-Za-z0-9_-]+\/?$/.test(url.pathname);
+    const chatgpt=url.origin==='https://chatgpt.com' && /^\/(?:g\/[A-Za-z0-9_-]+\/)?c\/[A-Za-z0-9_-]+\/?$/.test(url.pathname);
+    if(!gemini && !chatgpt)return null;
     const user=url.searchParams.get('authuser');
     url.hash='';url.search='';
-    if(/^\d{1,3}$/.test(user||''))url.searchParams.set('authuser',user);
+    if(gemini && /^\d{1,3}$/.test(user||''))url.searchParams.set('authuser',user);
     return url.href;
   }catch{return null;}
 }
