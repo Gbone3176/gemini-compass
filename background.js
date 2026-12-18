@@ -50,7 +50,24 @@ async function branchMessage(message,sender,browser=chrome){
 }
 if(typeof module!=='undefined')module.exports={branchMessage,sourceUrl,validIdentity};
 else {
+  importScripts('templates.js','default-library.js');
+  const loadDefaults=merge=>globalThis.GeminiCompassDefaultLibrary.seed(chrome.storage.local,async()=>{
+    const response=await fetch(chrome.runtime.getURL('default-prompts.json'));
+    if(!response.ok)throw new Error('Local default prompt file unavailable.');
+    return response.json();
+  },merge);
+  chrome.runtime.onInstalled.addListener(({reason})=>{
+    if(reason==='install'||reason==='update') void loadDefaults(false).catch(()=>{});
+  });
   chrome.runtime.onMessage.addListener((message,sender,reply)=>{
+    if(['compass-defaults-init','compass-defaults-merge'].includes(message?.type)){
+      let url;
+      try{url=new URL(sender.url);}catch{return false;}
+      if(sender.id!==chrome.runtime.id || sender.frameId!==0 ||
+        !['https://gemini.google.com','https://chatgpt.com'].includes(url.origin))return false;
+      loadDefaults(message.type==='compass-defaults-merge').then(result=>reply({ok:true,...result}),()=>reply({ok:false}));
+      return true;
+    }
     if(!['compass-branch-open','compass-branch-claim'].includes(message?.type))return false;
     branchMessage(message,sender).then(reply,()=>reply({ok:false}));return true;
   });

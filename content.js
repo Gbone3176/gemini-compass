@@ -69,7 +69,7 @@ input[type=checkbox]{width:auto;accent-color:var(--accent)}#settings label,#fill
         ...[['turns','当前对话'],['prompts','提示词']].map(([view,text]) =>
           make('button',{type:'button','data-view':view,'aria-pressed':String(view === 'turns')},text))),
       make('div',{id:'search-wrap'},make('input',{type:'search',id:'search',placeholder:'搜索提问'})),
-      make('div',{id:'tools',hidden:''},btn('new','新建提示词'),btn('export','导出'),btn('import','导入'),btn('customize','触发设置'),
+      make('div',{id:'tools',hidden:''},btn('new','新建提示词'),btn('export','导出'),btn('import','导入'),btn('defaults','载入默认提示词'),btn('customize','触发设置'),
         make('input',{id:'import-file',type:'file',accept:'.json,application/json',hidden:''})),
       make('form',{id:'settings',hidden:''},
         make('label',{},'触发符号（留空关闭）',make('input',{id:'trigger',placeholder:'/',maxlength:'2','aria-describedby':'trigger-note'})),
@@ -303,6 +303,17 @@ input[type=checkbox]{width:auto;accent-color:var(--accent)}#settings label,#fill
       shadow.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
       tell('已生成 '+rows.length+' 条提示词的 JSON 备份。');
     } catch {tell('无法导出，请刷新后重试。');}
+  };
+  $('defaults').onclick=async()=>{
+    if(saving)return;
+    saving=true;$('defaults').disabled=true;
+    try {
+      const result=await chrome.runtime.sendMessage({type:'compass-defaults-merge'});
+      if(!result?.ok)throw new Error();
+      await refreshPrompts();
+      tell(result.added?'已添加 '+result.added+' 条默认提示词，原有内容未覆盖。':'默认提示词已在本地库中，未重复添加。');
+    }catch{tell('未能载入默认提示词。请重新加载扩展后重试。');}
+    finally{saving=false;$('defaults').disabled=false;}
   };
   $('import').onclick=()=>{if(!saving) $('import-file').click();};
   $('import-file').onchange=async e=>{
@@ -707,5 +718,10 @@ input[type=checkbox]{width:auto;accent-color:var(--accent)}#settings label,#fill
     }catch{report('B00');}
   }
   runNewTabBranch();
-  refreshPrompts();
+  void (async()=>{
+    // On extension reload the worker may not receive onInstalled. This
+    // idempotent check also lets unpacked installs initialize on first use.
+    try{await chrome.runtime.sendMessage({type:'compass-defaults-init'});}catch{}
+    await refreshPrompts();
+  })();
 })();

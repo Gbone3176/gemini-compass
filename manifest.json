@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Gemini Compass | 对话目录与提示词",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "在 Gemini 和 ChatGPT 网页跳转长对话、保存与插入本地提示词。不会自动发送。",
   "permissions": [
     "storage"
